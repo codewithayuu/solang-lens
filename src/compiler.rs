@@ -9,13 +9,13 @@ use solang::sema::ast::{
 };
 use solang::Target;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AbiParam {
     pub name: String,
     pub ty: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AbiFunction {
     pub name: String,
     pub kind: String,
@@ -24,19 +24,19 @@ pub struct AbiFunction {
     pub mutability: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AbiEvent {
     pub name: String,
     pub fields: Vec<AbiParam>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AbiError {
     pub name: String,
     pub fields: Vec<AbiParam>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ContractAbi {
     pub contract_name: String,
     pub functions: Vec<AbiFunction>,
@@ -44,7 +44,7 @@ pub struct ContractAbi {
     pub errors: Vec<AbiError>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompilationOutput {
     pub source_file: String,
     pub contracts: Vec<ContractAbi>,
