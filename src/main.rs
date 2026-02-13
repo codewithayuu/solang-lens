@@ -4,6 +4,7 @@ use clap::{Parser, Subcommand};
 mod compiler;
 mod generator;
 mod mapper;
+mod report;
 
 #[derive(Parser)]
 #[command(name = "solang-lens")]
@@ -32,7 +33,83 @@ enum Commands {
         b: std::path::PathBuf,
         #[arg(long)]
         json: bool,
+        #[arg(long)]
+        output: Option<std::path::PathBuf>,
     },
+}
+
+fn run_analyze(
+    input: &std::path::Path,
+    json: bool,
+    output: Option<&std::path::Path>,
+) -> Result<()> {
+    let compilation = compiler::compile_solidity(input)?;
+    let mapper = mapper::TypeMapper::new();
+    let generator = generator::SorobanGenerator::new(&mapper);
+    let builder = report::ReportBuilder::new(&mapper, &generator);
+    let divergence = builder.build(&compilation);
+
+    let rendered = if json {
+        let generated: Vec<_> = compilation
+            .contracts
+            .iter()
+            .map(|c| generator.generate_contract(c))
+            .collect();
+
+        serde_json::to_string_pretty(&serde_json::json!({
+            "compilation": compilation,
+            "generated": generated,
+            "divergence_report": divergence,
+        }))?
+    } else {
+        let mut out = String::new();
+        out.push_str(&compiler::format_abi_text(&compilation));
+        out.push('\n');
+        for contract in &compilation.contracts {
+            let generated = generator.generate_contract(contract);
+            out.push_str(&generator::format_generated_contract(&generated));
+            out.push('\n');
+        }
+        out.push_str(&report::render_text_report(&divergence));
+        out
+    };
+
+    match output {
+        Some(p) => {
+            std::fs::write(p, &rendered)?;
+            eprintln!("Report written to {}", p.display());
+        }
+        None => print!("{}", rendered),
+    }
+
+    Ok(())
+}
+
+fn run_diff(
+    a: &std::path::Path,
+    b: &std::path::Path,
+    json: bool,
+    output: Option<&std::path::Path>,
+) -> Result<()> {
+    let output_a = compiler::compile_solidity(a)?;
+    let output_b = compiler::compile_solidity(b)?;
+    let diff = report::build_diff_report(&output_a, &output_b);
+
+    let rendered = if json {
+        serde_json::to_string_pretty(&diff)?
+    } else {
+        report::render_text_diff(&diff)
+    };
+
+    match output {
+        Some(p) => {
+            std::fs::write(p, &rendered)?;
+            eprintln!("Diff written to {}", p.display());
+        }
+        None => print!("{}", rendered),
+    }
+
+    Ok(())
 }
 
 fn main() -> Result<()> {
@@ -40,44 +117,18 @@ fn main() -> Result<()> {
 
     match cli.command {
         Commands::Analyze { input, json, output } => {
-            let compilation = compiler::compile_solidity(&input)?;
-            let type_mapper = mapper::TypeMapper::new();
-            let gen = generator::SorobanGenerator::new(&type_mapper);
-
-            if json {
-                let mut all_generated = Vec::new();
-                for contract in &compilation.contracts {
-                    all_generated.push(gen.generate_contract(contract));
-                }
-                let payload = serde_json::json!({
-                    "compilation": compilation,
-                    "generated": all_generated,
-                });
-                let rendered = serde_json::to_string_pretty(&payload)?;
-                match output.as_deref() {
-                    Some(p) => std::fs::write(p, &rendered)?,
-                    None => println!("{}", rendered),
-                }
-            } else {
-                compiler::run_analyze(&input, false, None)?;
-                println!();
-                for contract in &compilation.contracts {
-                    let generated = gen.generate_contract(contract);
-                    generator::print_generated_contract(&generated);
-                }
-            }
+            run_analyze(&input, json, output.as_deref())?;
         }
         Commands::Types { json } => {
             let mapper = mapper::TypeMapper::new();
             if json {
-                let table = mapper.full_table();
-                println!("{}", serde_json::to_string_pretty(table)?);
+                println!("{}", serde_json::to_string_pretty(mapper.full_table())?);
             } else {
                 mapper::print_type_table(&mapper);
             }
         }
-        Commands::Diff { a, b, json } => {
-            println!("Diff {:?} ↔ {:?} — Phase 3 (json={})", a, b, json);
+        Commands::Diff { a, b, json, output } => {
+            run_diff(&a, &b, json, output.as_deref())?;
         }
     }
 
