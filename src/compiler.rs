@@ -318,3 +318,84 @@ pub fn run_analyze(
 
     Ok(())
 }
+
+pub fn format_abi_text(output: &CompilationOutput) -> String {
+    let mut out = String::new();
+    use std::fmt::Write;
+
+    writeln!(out, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━").unwrap();
+    writeln!(out, " solang-lens — ABI extraction").unwrap();
+    writeln!(out, " Source: {}", output.source_file).unwrap();
+    writeln!(out, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━").unwrap();
+
+    if !output.diagnostics.is_empty() {
+        writeln!(out, "\n[Diagnostics]").unwrap();
+        for d in &output.diagnostics {
+            writeln!(out, "  {}", d).unwrap();
+        }
+    }
+
+    for contract in &output.contracts {
+        writeln!(out, "\n╔══ Contract: {} ══", contract.contract_name).unwrap();
+        writeln!(out, "║\n║  Functions ({}):", contract.functions.len()).unwrap();
+
+        for f in &contract.functions {
+            let params: Vec<String> = f
+                .params
+                .iter()
+                .map(|p| format!("{} {}", p.ty, p.name))
+                .collect();
+            let returns: Vec<String> = f
+                .returns
+                .iter()
+                .map(|r| {
+                    if r.name == "_" { r.ty.clone() } else { format!("{} {}", r.ty, r.name) }
+                })
+                .collect();
+            let returns_str = if returns.is_empty() {
+                "void".to_string()
+            } else {
+                format!("({})", returns.join(", "))
+            };
+            writeln!(
+                out,
+                "║    [{kind}] [{mut}] {name}({params}) -> {ret}",
+                kind = f.kind,
+                mut = f.mutability,
+                name = f.name,
+                params = params.join(", "),
+                ret = returns_str
+            )
+            .unwrap();
+        }
+
+        if !contract.events.is_empty() {
+            writeln!(out, "║\n║  Events ({}):", contract.events.len()).unwrap();
+            for e in &contract.events {
+                let fields: Vec<String> = e
+                    .fields
+                    .iter()
+                    .map(|f| format!("{} {}", f.ty, f.name))
+                    .collect();
+                writeln!(out, "║    {} ({})", e.name, fields.join(", ")).unwrap();
+            }
+        }
+
+        if !contract.errors.is_empty() {
+            writeln!(out, "║\n║  Errors ({}):", contract.errors.len()).unwrap();
+            for e in &contract.errors {
+                let fields: Vec<String> = e
+                    .fields
+                    .iter()
+                    .map(|f| format!("{} {}", f.ty, f.name))
+                    .collect();
+                writeln!(out, "║    {} ({})", e.name, fields.join(", ")).unwrap();
+            }
+        }
+
+        writeln!(out, "╚══").unwrap();
+    }
+
+    out
+}
+
