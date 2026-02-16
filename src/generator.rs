@@ -509,3 +509,25 @@ pub fn print_generated_contract(contract: &GeneratedContract) {
         );
     }
 }
+
+pub fn format_generated_contract(contract: &GeneratedContract) -> String {
+    let mut out = String::new();
+    out.push_str("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
+    out.push_str(&format!(
+        " solang-lens — Soroban Stub: {}\n",
+        contract.contract_name
+    ));
+    out.push_str("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n");
+    out.push_str(&contract.full_source);
+
+    let total_warnings: usize = contract.functions.iter().map(|f| f.warnings.len()).sum();
+    if total_warnings > 0 {
+        out.push_str(&format!(
+            "\n// {} warning(s) total across {} function(s)\n",
+            total_warnings,
+            contract.functions.len()
+        ));
+    }
+
+    out
+}
