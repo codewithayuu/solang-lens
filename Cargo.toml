@@ -13,7 +13,10 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 anyhow = "1.0"
 indexmap = { version = "2.2", features = ["serde"] }
+wasmparser = "0.216"
 solang = { git = "https://github.com/hyperledger/solang", branch = "main", default-features = false }
 
 [profile.release]
 opt-level = 3
+lto = true
+codegen-units = 1
