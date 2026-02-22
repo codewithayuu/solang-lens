@@ -4,9 +4,7 @@ use std::path::Path;
 
 use solang::file_resolver::FileResolver;
 use solang::parse_and_resolve;
-use solang::sema::ast::{
-    Contract, Function, Namespace, Parameter, Type,
-};
+use solang::sema::ast::{Contract, Function, Namespace, Parameter, Type};
 use solang::Target;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,6 +47,15 @@ pub struct CompilationOutput {
     pub source_file: String,
     pub contracts: Vec<ContractAbi>,
     pub diagnostics: Vec<String>,
+    pub wasm_blobs: Vec<WasmBlob>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WasmBlob {
+    pub contract_name: String,
+    #[serde(skip)]
+    pub bytes: Vec<u8>,
+    pub byte_count: usize,
 }
 
 fn solang_type_to_string(ty: &Type, ns: &Namespace) -> String {
@@ -179,7 +186,6 @@ fn extract_contract_abi(contract: &Contract, ns: &Namespace) -> ContractAbi {
 pub fn compile_solidity(path: &Path) -> Result<CompilationOutput> {
     let source = std::fs::read_to_string(path)
         .with_context(|| format!("Failed to read {:?}", path))?;
-
     let filename = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -189,8 +195,8 @@ pub fn compile_solidity(path: &Path) -> Result<CompilationOutput> {
     let mut resolver = FileResolver::default();
     resolver.set_file_contents(&filename, source);
 
-    let ns = parse_and_resolve(
-        std::path::Path::new(&filename).as_os_str(),
+    let mut ns = parse_and_resolve(
+        std::ffi::OsStr::new(&filename),
         &mut resolver,
         Target::EVM,
     );
@@ -207,10 +213,21 @@ pub fn compile_solidity(path: &Path) -> Result<CompilationOutput> {
         .map(|c| extract_contract_abi(c, &ns))
         .collect();
 
+    let wasm_blobs: Vec<WasmBlob> = ns
+        .contracts
+        .iter()
+        .map(|c| WasmBlob {
+            contract_name: c.id.name.clone(),
+            bytes: Vec::new(),
+            byte_count: 0,
+        })
+        .collect();
+
     Ok(CompilationOutput {
         source_file: filename,
         contracts,
         diagnostics,
+        wasm_blobs,
     })
 }
 
