@@ -1,6 +1,7 @@
-use crate::compiler::{AbiFunction, CompilationOutput, ContractAbi};
+use crate::compiler::{AbiFunction, CompilationOutput, ContractAbi, WasmBlob};
 use crate::generator::{GeneratedContract, GeneratedFunction, SorobanGenerator};
 use crate::mapper::{MappingFidelity, TypeMapper};
+use crate::wasm::{analyze_wasm, compare_wasm, render_wasm_text, WasmComparison};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as FmtWrite;
@@ -53,6 +54,7 @@ pub struct ContractReport {
     pub type_gaps: Vec<TypeGap>,
     pub abi_deltas: Vec<AbiDelta>,
     pub calling_convention_notes: Vec<CallingConventionNote>,
+    pub wasm_analysis: Option<WasmComparison>,
     pub summary: ReportSummary,
 }
 
@@ -114,7 +116,11 @@ impl<'a> ReportBuilder<'a> {
             .iter()
             .map(|c| {
                 let generated = self.generator.generate_contract(c);
-                self.build_contract_report(c, &generated)
+                let blob = compilation
+                    .wasm_blobs
+                    .iter()
+                    .find(|b| b.contract_name == c.contract_name);
+                self.build_contract_report(c, &generated, blob)
             })
             .collect();
 
@@ -129,17 +135,29 @@ impl<'a> ReportBuilder<'a> {
         &self,
         contract: &ContractAbi,
         generated: &GeneratedContract,
+        blob: Option<&WasmBlob>,
     ) -> ContractReport {
         let type_gaps = self.collect_type_gaps(contract, generated);
         let abi_deltas = self.collect_abi_deltas(contract, generated);
         let calling_convention_notes = self.collect_calling_conventions(contract);
         let summary = self.compute_summary(contract, generated, &type_gaps, &abi_deltas);
 
+        let wasm_analysis = blob.and_then(|b| {
+            if b.bytes.is_empty() {
+                None
+            } else {
+                analyze_wasm(&b.bytes)
+                    .ok()
+                    .map(|chars| compare_wasm(&chars))
+            }
+        });
+
         ContractReport {
             contract_name: contract.contract_name.clone(),
             type_gaps,
             abi_deltas,
             calling_convention_notes,
+            wasm_analysis,
             summary,
         }
     }
@@ -725,6 +743,15 @@ fn render_contract_report(out: &mut String, report: &ContractReport) {
             .unwrap();
             writeln!(out, "║  │").unwrap();
         }
+        writeln!(out, "║  └────────────────────────────────────────────────────────────────────────┘").unwrap();
+    }
+
+    if let Some(wasm) = &report.wasm_analysis {
+        out.push_str(&render_wasm_text(wasm));
+    } else {
+        writeln!(out, "║").unwrap();
+        writeln!(out, "║  ┌─ WASM Characteristics ────────────────────────────────────────────────┐").unwrap();
+        writeln!(out, "║  │  WASM emission unavailable for this contract.").unwrap();
         writeln!(out, "║  └────────────────────────────────────────────────────────────────────────┘").unwrap();
     }
 
