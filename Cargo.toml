@@ -16,7 +16,14 @@ indexmap = { version = "2.2", features = ["serde"] }
 wasmparser = "0.216"
 solang = { git = "https://github.com/hyperledger/solang", branch = "main", default-features = false }
 
+[dev-dependencies]
+pretty_assertions = "1.4"
+tempfile          = "3.10"
+
 [profile.release]
-opt-level = 3
-lto = true
+opt-level     = 3
+lto           = true
 codegen-units = 1
+
+[profile.test]
+opt-level = 1
