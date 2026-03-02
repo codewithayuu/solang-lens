@@ -1,0 +1,5 @@
+contract_name: Minimal
+total_functions: 3
+cleanly_mappable_gte: 1
+missing_in_soroban: 1
+has_calling_convention_notes: true

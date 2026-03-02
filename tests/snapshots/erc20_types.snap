@@ -1,0 +1,7 @@
+{
+  "contract_name": "ERC20",
+  "functions_analyzed": 8,
+  "type_gaps_found": 3,
+  "abi_deltas_found": 1,
+  "mapping_score_above": 50.0
+}
