@@ -1,5 +1,6 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand};
+use std::process;
 
 mod compiler;
 mod generator;
@@ -9,8 +10,16 @@ mod wasm;
 
 #[derive(Parser)]
 #[command(name = "solang-lens")]
-#[command(version = "0.1.0")]
+#[command(version = env!("CARGO_PKG_VERSION"))]
 #[command(about = "Solang ↔ Soroban SDK comparative analysis tool")]
+#[command(long_about = "\
+solang-lens parses Solidity source files using the Solang compiler library,
+extracts the contract ABI, generates equivalent Soroban Rust SDK stubs, and
+produces a structured divergence report covering type system gaps, ABI surface
+differences, calling convention mismatches, and WASM binary characteristics.
+
+Designed to support comparative analysis between Solang and the Soroban SDK
+for Hyperledger Solang mentorship research.")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -18,30 +27,38 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    #[command(about = "Compile a Solidity file and emit the full divergence report")]
     Analyze {
+        #[arg(help = "Path to the .sol source file")]
         input: std::path::PathBuf,
-        #[arg(long)]
+        #[arg(long, help = "Emit JSON instead of human-readable text")]
         json: bool,
-        #[arg(long)]
+        #[arg(long, help = "Write output to file instead of stdout")]
         output: Option<std::path::PathBuf>,
     },
+    #[command(about = "Print the Solidity → Soroban type mapping table")]
     Types {
-        #[arg(long)]
+        #[arg(long, help = "Emit JSON")]
         json: bool,
     },
+    #[command(about = "Compare the ABI surface of two Solidity contracts")]
     Diff {
+        #[arg(help = "First .sol file")]
         a: std::path::PathBuf,
+        #[arg(help = "Second .sol file")]
         b: std::path::PathBuf,
-        #[arg(long)]
+        #[arg(long, help = "Emit JSON")]
         json: bool,
-        #[arg(long)]
+        #[arg(long, help = "Write output to file")]
         output: Option<std::path::PathBuf>,
     },
+    #[command(about = "Analyze only the WASM characteristics of a compiled contract")]
     Wasm {
+        #[arg(help = "Path to the .sol source file")]
         input: std::path::PathBuf,
-        #[arg(long)]
+        #[arg(long, help = "Emit JSON")]
         json: bool,
-        #[arg(long)]
+        #[arg(long, help = "Write output to file")]
         output: Option<std::path::PathBuf>,
     },
 }
@@ -104,30 +121,38 @@ fn run_diff(
     emit_output(&rendered, output)
 }
 
-fn main() -> Result<()> {
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("error: {:#}", e);
+        process::exit(1);
+    }
+}
+
+fn run() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
         Commands::Analyze { input, json, output } => {
-            run_analyze(&input, json, output.as_deref())?;
+            run_analyze(&input, json, output.as_deref())
         }
         Commands::Types { json } => {
             let mapper = mapper::TypeMapper::new();
-            if json {
-                println!("{}", serde_json::to_string_pretty(mapper.full_table())?);
+            let rendered = if json {
+                serde_json::to_string_pretty(mapper.full_table())?
             } else {
-                mapper::print_type_table(&mapper);
-            }
+                let mut out = String::new();
+                mapper::print_type_table_to_string(&mapper, &mut out);
+                out
+            };
+            emit_output(&rendered, None)
         }
         Commands::Diff { a, b, json, output } => {
-            run_diff(&a, &b, json, output.as_deref())?;
+            run_diff(&a, &b, json, output.as_deref())
         }
         Commands::Wasm { input, json, output } => {
-            run_wasm_only(&input, json, output.as_deref())?;
+            run_wasm_only(&input, json, output.as_deref())
         }
     }
-
-    Ok(())
 }
 
 fn run_wasm_only(
@@ -137,9 +162,8 @@ fn run_wasm_only(
 ) -> Result<()> {
     let compilation = compiler::compile_solidity(input)?;
 
-    if compilation.wasm_blobs.is_empty() {
-        eprintln!("No WASM blobs produced for {:?}", input);
-        return Ok(());
+    if compilation.wasm_blobs.iter().all(|b| b.bytes.is_empty()) {
+        anyhow::bail!("no WASM output produced for {:?}", input);
     }
 
     let rendered = if json {
@@ -178,7 +202,10 @@ fn run_wasm_only(
                     out.push_str("╚══\n");
                 }
                 Err(e) => {
-                    out.push_str(&format!("\n[{}] WASM parse error: {}\n", blob.contract_name, e));
+                    out.push_str(&format!(
+                        "\n[{}] WASM parse error: {:#}\n",
+                        blob.contract_name, e
+                    ));
                 }
             }
         }

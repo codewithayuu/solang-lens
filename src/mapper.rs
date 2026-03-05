@@ -441,3 +441,29 @@ pub fn print_type_table(mapper: &TypeMapper) {
         table.len()
     );
 }
+
+pub fn print_type_table_to_string(mapper: &TypeMapper, out: &mut String) {
+    use std::fmt::Write;
+    let table = mapper.full_table();
+
+    writeln!(out, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━").unwrap();
+    writeln!(out, " solang-lens — Solidity → Soroban Type Mapping Table").unwrap();
+    writeln!(out, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━").unwrap();
+    writeln!(out, "{:<22} {:<25} {:<18} {}", "Solidity", "Soroban", "Fidelity", "Note").unwrap();
+    writeln!(out, "{}", "─".repeat(80)).unwrap();
+
+    for (_, mapping) in table {
+        let note    = mapping.note.as_deref().unwrap_or("");
+        let trimmed = note.chars().take(45).collect::<String>();
+        let display = if note.len() > 45 { format!("{}…", trimmed) } else { trimmed };
+        writeln!(
+            out,
+            "{:<22} {:<25} {:<18} {}",
+            mapping.solidity, mapping.soroban, mapping.fidelity, display
+        )
+        .unwrap();
+    }
+
+    writeln!(out, "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━").unwrap();
+    writeln!(out, "  {} entries", table.len()).unwrap();
+}
