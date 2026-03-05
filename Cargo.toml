@@ -3,6 +3,10 @@ name = "solang-lens"
 version = "0.1.0"
 edition = "2021"
 
+[lib]
+name = "solang_lens"
+path = "src/lib.rs"
+
 [[bin]]
 name = "solang-lens"
 path = "src/main.rs"
