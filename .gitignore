@@ -1,0 +1,26 @@
+# Rust
+/target/
+Cargo.lock
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Debug artifacts
+**/*.rlib
+**/*.d
+**/*.pdb
+
+# Test artifacts
+tests/**/*.wasm
+tests/**/*.json
+
+# Temporary files
+*.tmp
+*.bak
